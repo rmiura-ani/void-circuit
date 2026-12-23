@@ -175,7 +175,7 @@ export interface EnemyLike extends Entity {
     timeLimit?: number;
     hitWidth?: number;
     hitHeight?: number;
-    getHitboxes?: () => Hitbox[];
+    getHitboxes?: () => Hitbox[] | null;
     takeDamage(game: GameCollisionContext, damage: number): boolean;
     onDie?: (game: GameCollisionContext, silent?: boolean) => void;
 }

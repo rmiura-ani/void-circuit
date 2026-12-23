@@ -194,28 +194,28 @@ export class GameCollisionManager {
      * マルチヒットボックス (getHitboxes) がある場合は各ボックスを判定
      */
     private _checkHitResult(bullet: CollidableRect, enemy: EnemyLike): HitResult {
-        // 💡 対象（ボス等）が getHitboxes メソッドを持っている場合
         if (typeof enemy.getHitboxes === 'function') {
             const hitboxes = enemy.getHitboxes();
-            const bw = bullet.hitWidth ?? bullet.width;
-            const bh = bullet.hitHeight ?? bullet.height;
-            const bx = bullet.x + (bullet.width - bw) / 2;
-            const by = bullet.y + (bullet.height - bh) / 2;
+            if (hitboxes && hitboxes.length > 0) {
+                const bw = bullet.hitWidth ?? bullet.width;
+                const bh = bullet.hitHeight ?? bullet.height;
+                const bx = bullet.x + (bullet.width - bw) / 2;
+                const by = bullet.y + (bullet.height - bh) / 2;
 
-            for (const box of hitboxes) {
-                if (
-                    bx < box.x + box.width &&
-                    bx + bw > box.x &&
-                    by < box.y + box.height &&
-                    by + bh > box.y
-                ) {
-                    return { hit: true, multiplier: box.multiplier || 1.0, part: box.part };
+                for (const box of hitboxes) {
+                    if (
+                        bx < box.x + box.width &&
+                        bx + bw > box.x &&
+                        by < box.y + box.height &&
+                        by + bh > box.y
+                    ) {
+                        return { hit: true, multiplier: box.multiplier || 1.0, part: box.part };
+                    }
                 }
+                return { hit: false, multiplier: 1.0 };
             }
-            return { hit: false, multiplier: 1.0 };
         }
 
-        // 💡 通常判定（従来通りの AABB 判定）
         return { hit: this._isHit(bullet, enemy), multiplier: 1.0 };
     }
 
