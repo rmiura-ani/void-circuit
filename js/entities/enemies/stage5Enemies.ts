@@ -18,20 +18,6 @@ import {
     type BossHitboxPart
 } from '../enemy.js';
 
-export interface Stage5PlayerLike {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    alive?: boolean;
-    suctionForceX?: number;
-    suctionForceY?: number;
-}
-
-export interface Stage5GameContext extends EnemyGameContext {
-    player?: Stage5PlayerLike | null;
-}
-
 interface SuctionParticle {
     angle: number;
     maxDistance: number;
@@ -61,13 +47,13 @@ export class CellMiniEnemy extends Enemy {
 
     public override get imageName(): string { return "enemy_cell_mini.webp"; }
 
-    constructor(game: Stage5GameContext, bulletType: BulletType = 'none', hp: number = 1) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'none', hp: number = 1) {
         super(game, bulletType, hp);
         this.width = 20;
         this.height = 20;
     }
 
-    public override update(_game: Stage5GameContext): void {
+    public override update(_game: EnemyGameContext): void {
         if (!this.active) return;
         this.x += this.vx;
         this.y += this.vy;
@@ -77,14 +63,14 @@ export class CellMiniEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         data: EnemySpawnData = {}
     ): CellMiniEnemy {
         const enemy = new CellMiniEnemy(game, bType, hp || 1);
-        if (typeof data.vx === 'number') enemy.vx = data.vx;
-        if (typeof data.vy === 'number') enemy.vy = data.vy;
+        if (typeof data['vx'] === 'number') enemy.vx = data['vx'];
+        if (typeof data['vy'] === 'number') enemy.vy = data['vy'];
         return enemy;
     }
 }
@@ -97,19 +83,19 @@ export class CellMitosisEnemy extends Enemy {
 
     public override get imageName(): string { return "enemy_cell_mitosis.webp"; }
 
-    constructor(game: Stage5GameContext, bulletType: BulletType = 'none', hp: number = 2) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'none', hp: number = 2) {
         super(game, bulletType, hp);
         this.width = (220 / 111) * 32;
         this.height = 32;
     }
 
-    public override update(_game: Stage5GameContext): void {
+    public override update(_game: EnemyGameContext): void {
         if (!this.active) return;
         this.y += this.speedY;
     }
 
     /** 撃破時に2体に「細胞分裂」して左右へ弾き出す */
-    public override takeDamage(game: Stage5GameContext, amount: number): boolean {
+    public override takeDamage(game: EnemyGameContext, amount: number): boolean {
         if (!this.active) return false;
 
         // ダメージを受けて死亡する前の正確な中心座標をあらかじめ保持
@@ -134,7 +120,7 @@ export class CellMitosisEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -148,18 +134,18 @@ export class CellMitosisEnemy extends Enemy {
  */
 export class PulseSporeEnemy extends Enemy {
     public speedY: number = 0.8;
-    public timer: number = 0;
+    public override timer: number = 0;
     public scale: number = 1.0;
     public hasPulsed: boolean = false;
 
     public override get imageName(): string { return "enemy_pulse_spore.webp"; }
 
-    constructor(game: Stage5GameContext, bulletType: BulletType = 'eight-way', hp: number = 1) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'eight-way', hp: number = 1) {
         super(game, bulletType, hp);
         this.timer = game.random.range(0, 60);
     }
 
-    public override update(game: Stage5GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
         this.timer += 0.08;
         this.y += this.speedY;
@@ -188,7 +174,7 @@ export class PulseSporeEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -202,13 +188,13 @@ export class PulseSporeEnemy extends Enemy {
  */
 export class BioTentacleEnemy extends Enemy {
     public speedY: number = 1.0;
-    public timer: number = 0;
+    public override timer: number = 0;
     public baseX?: number;
-    public baseShootInterval: number = 60;
+    public override baseShootInterval: number = 60;
 
     public override get imageName(): string { return "enemy_bio_tentacle.webp"; }
 
-    constructor(game: Stage5GameContext, bulletType: BulletType = 'aim', hp: number = 4) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'aim', hp: number = 4) {
         super(game, bulletType, hp);
         this.width = (461 / 133) * 32;
         this.height = 32;
@@ -219,7 +205,7 @@ export class BioTentacleEnemy extends Enemy {
         this.baseX = x;
     }
 
-    public override update(game: Stage5GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
         this.timer += 0.05;
 
@@ -232,7 +218,7 @@ export class BioTentacleEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -245,18 +231,18 @@ export class BioTentacleEnemy extends Enemy {
  * 4. LeechParasite: 自機に向かって超低速で寄生飛行。
  */
 export class LeechParasiteEnemy extends Enemy {
-    public speed: number = 1.2;
+    public override speed: number = 1.2;
     public isParasite: boolean = true;
 
     public override get imageName(): string { return "enemy_leech_parasite.webp"; }
 
-    constructor(game: Stage5GameContext, bulletType: BulletType = 'none', hp: number = 1) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'none', hp: number = 1) {
         super(game, bulletType, hp);
         this.width = (250 / 123) * 32;
         this.height = 32;
     }
 
-    public override update(game: Stage5GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
 
         // 常に自機の中心をジワジワ狙う誘導移動
@@ -273,7 +259,7 @@ export class LeechParasiteEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -287,14 +273,14 @@ export class LeechParasiteEnemy extends Enemy {
  */
 export class HeartNucleusEnemy extends Enemy {
     public speedY: number = 0.4;
-    public timer: number = 0;
-    public baseShootInterval: number = 80;
+    public override timer: number = 0;
+    public override baseShootInterval: number = 80;
     public suctionParticles: SuctionParticle[] = [];
     public healPulses: HealPulse[] = [];
 
     public override get imageName(): string { return "enemy_heart_nucleus.webp"; }
 
-    constructor(game: Stage5GameContext, bulletType: BulletType = 'eight-way', hp: number = 7) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'eight-way', hp: number = 7) {
         super(game, bulletType, hp);
         this.width = 48;
         this.height = 48;
@@ -312,7 +298,7 @@ export class HeartNucleusEnemy extends Enemy {
         }
     }
 
-    private _applySuctionToPlayer(game: Stage5GameContext): void {
+    private _applySuctionToPlayer(game: EnemyGameContext): void {
         if (!game.player) return;
 
         const enemyCenterX = this.x + this.width / 2;
@@ -334,7 +320,7 @@ export class HeartNucleusEnemy extends Enemy {
         }
     }
 
-    public override update(game: Stage5GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
         this.timer++;
 
@@ -356,6 +342,7 @@ export class HeartNucleusEnemy extends Enemy {
         // 回復パルスの更新処理
         for (let i = this.healPulses.length - 1; i >= 0; i--) {
             const pulse = this.healPulses[i];
+            if (!pulse) continue;
             pulse.radius += pulse.speed;
             pulse.alpha = 1 - pulse.radius / pulse.maxRadius;
 
@@ -429,7 +416,7 @@ export class HeartNucleusEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -447,7 +434,7 @@ export class HeartNucleusEnemy extends Enemy {
  */
 export class BossEnemy_05 extends BossEnemy {
     public state: 'APPEAR' | 'PULSE_WAVE' = 'APPEAR';
-    public timer: number = 0;
+    public override timer: number = 0;
     public hasSplit: boolean = false;
     public shotCount: number = 0;
     public baseX?: number;
@@ -455,7 +442,7 @@ export class BossEnemy_05 extends BossEnemy {
     public override get imageName(): string { return "enemy_boss_05.webp"; }
 
     constructor(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         hp: number = 900,
         timeLimit?: number,
         timeMultiplier?: number
@@ -505,7 +492,7 @@ export class BossEnemy_05 extends BossEnemy {
         ];
     }
 
-    public override update(game: Stage5GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
         this.timer++;
 
@@ -565,7 +552,7 @@ export class BossEnemy_05 extends BossEnemy {
     }
 
     public static override create(
-        game: Stage5GameContext,
+        game: EnemyGameContext,
         _bType?: BulletType,
         hp?: number,
         data: EnemySpawnData = {}

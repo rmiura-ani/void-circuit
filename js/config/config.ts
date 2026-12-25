@@ -1,50 +1,44 @@
 /*
  * PROJECT: VOID-CIRCUIT
  *
- * config.ts
+ * config/config.ts - BIOS風設定画面・ゲームオプション管理
  * 
  * Copyright (c) 2026 あに。部長 / Ryo Miura
  * Licensed under the MIT License (see LICENSE file)
  * Note: Included assets are the property of their respective owners.
  */
 
-import {
-    SoundTestManager,
-    type EQSettings,
-    type SoundTestAudioLike,
-    type SoundTestControllerLike
-} from './soundTest.js';
-import type { ConfigManagerLike } from '../controller.js';
+import { SoundTestManager } from './soundTest.js';
+import type { ConfigControllerLike, ConfigManagerLike } from '../types/config.js';
 
-export type ExtendOption = number[] | 'NONE';
+export type ExtendOption = readonly [number] | readonly [number, number] | 'NONE';
 
-export interface ConfigOptionsMap {
-    difficulty: string[];
-    lives: number[];
-    extend: ExtendOption[];
-}
+export const CONFIG_OPTIONS = {
+    difficulty: ['EASY', 'NORMAL', 'HARD', 'VERY HARD'],
+    lives: [1, 2, 3, 5],
+    extend: [
+        [150000, 500000],
+        [250000, 700000],
+        [350000],
+        'NONE'
+    ]
+} as const satisfies {
+    difficulty: readonly string[];
+    lives: readonly number[];
+    extend: readonly ExtendOption[];
+};
 
-export interface ConfigAudioLike extends SoundTestAudioLike {
-    seVolume?: number;
-    bgmVolume?: number;
-    bgmCount?: number;
-    setSEVolume?: (vol: number) => void;
-    setBGMVolume?: (vol: number) => void;
-    getSEName(index: number): string;
-    getBGMName(index: number): string;
-    getRoomPresetName?: (index: number) => string;
-    playHitSound(): void;
-    playExplosion(): void;
-    playPowerUp(): void;
-}
+export type DifficultyLevel = (typeof CONFIG_OPTIONS.difficulty)[number];
+export type LivesOption = (typeof CONFIG_OPTIONS.lives)[number];
 
-export interface ConfigControllerLike extends SoundTestControllerLike {
-    audio: ConfigAudioLike;
-    input?: {
-        clearTriggers(): void;
-    };
-    resetHighScore(): void;
-    visualEffectWarning?: () => void;
+/** 配列内の選択肢を前後循環するヘルパー */
+function cycleOption<T>(opts: readonly [T, ...T[]], current: T, isRight: boolean): T {
+    const idx = opts.indexOf(current);
+    const safeIdx = idx === -1 ? 0 : idx;
+    const nextIdx = isRight
+        ? (safeIdx + 1) % opts.length
+        : (safeIdx - 1 + opts.length) % opts.length;
+    return opts[nextIdx] ?? opts[0];
 }
 
 /**
@@ -58,19 +52,10 @@ export class ConfigManager implements ConfigManagerLike {
 
     public soundTest: SoundTestManager;
 
-    public readonly OPTIONS: ConfigOptionsMap = {
-        difficulty: ['EASY', 'NORMAL', 'HARD', 'VERY HARD'],
-        lives: [1, 2, 3, 5],
-        extend: [
-            [150000, 500000],
-            [250000, 700000],
-            [350000],
-            'NONE'
-        ]
-    };
+    public readonly OPTIONS = CONFIG_OPTIONS;
 
-    public difficulty: string;
-    public lives: number;
+    public difficulty: DifficultyLevel;
+    public lives: LivesOption;
     public extend: ExtendOption;
     public isInvincibleCheat: boolean = false;
 
@@ -79,13 +64,10 @@ export class ConfigManager implements ConfigManagerLike {
     public items: HTMLElement[] = [];
     public resetConfirmed: boolean = false;
 
-    private eqCtx: CanvasRenderingContext2D | null = null;
-    private loopId: number | null = null;
-
     constructor(sc: ConfigControllerLike) {
         this.sc = sc;
 
-        this.soundTest = new SoundTestManager(sc);
+        this.soundTest = new SoundTestManager(sc.audio, sc.assetBase ?? '');
         this.soundTest.onIndexChanged = () => this.refreshAllDisplay();
 
         this.difficulty = this.OPTIONS.difficulty[1];
@@ -102,23 +84,16 @@ export class ConfigManager implements ConfigManagerLike {
 
         // 先にデータを構築して画面の裏でリストを確定させる
         this.items = Array.from(document.querySelectorAll<HTMLElement>('.config-item'));
-        await this.soundTest.buildDynamicSoundTestList();
+        await this.soundTest.activate(() => this.isMode);
 
         // 表示される前に描画を一度走らせ、最初から正しい行間にしておく
         this.refreshAllDisplay();
         this.updateSelection();
         this.setupMouseEvents();
-        this.soundTest.setupAudioEndedListener(() => this.isMode);
 
         // すべての準備が整ってから画面を表示
         if (this.startScreenEl) this.startScreenEl.style.display = 'none';
         if (this.screenEl) this.screenEl.style.display = 'flex';
-
-        const eqCanvas = document.getElementById('eq-overlay-canvas') as HTMLCanvasElement | null;
-        if (eqCanvas) {
-            this.eqCtx = eqCanvas.getContext('2d');
-            this.startLoop();
-        }
     }
 
     /** 設定画面を閉じる */
@@ -126,25 +101,12 @@ export class ConfigManager implements ConfigManagerLike {
         this.isMode = false;
         if (this.screenEl) {
             this.screenEl.style.display = 'none';
-            this.screenEl.classList.remove('bgm-testing-mode');
         }
         if (this.startScreenEl) {
             this.startScreenEl.style.display = 'flex';
         }
 
-        // オーディオを破棄する前に描画ループを完全に止める
-        if (this.loopId !== null) {
-            cancelAnimationFrame(this.loopId);
-            this.loopId = null;
-        }
-
-        this.soundTest.stopAndReset();
-
-        const eqContainer = document.getElementById('eq-container');
-        if (eqContainer) {
-            eqContainer.style.opacity = '0';
-            eqContainer.style.display = 'none';
-        }
+        this.soundTest.deactivate(this.screenEl);
 
         // 画面外クリックが残るのでリセット
         this.sc.input?.clearTriggers();
@@ -162,20 +124,29 @@ export class ConfigManager implements ConfigManagerLike {
 
         if (visibleItems.length === 0) return;
 
-        let currentVisibleIdx = visibleItems.indexOf(this.items[this.currentIndex]);
+        const currentItem = this.items[this.currentIndex];
+        let currentVisibleIdx = currentItem ? visibleItems.indexOf(currentItem) : -1;
         if (currentVisibleIdx === -1) currentVisibleIdx = 0;
 
         switch (e.code) {
-            case 'ArrowUp':
+            case 'ArrowUp': {
                 currentVisibleIdx = (currentVisibleIdx - 1 + visibleItems.length) % visibleItems.length;
-                this.currentIndex = this.items.indexOf(visibleItems[currentVisibleIdx]);
-                this.updateSelection();
+                const nextVisible = visibleItems[currentVisibleIdx];
+                if (nextVisible) {
+                    this.currentIndex = this.items.indexOf(nextVisible);
+                    this.updateSelection();
+                }
                 break;
-            case 'ArrowDown':
+            }
+            case 'ArrowDown': {
                 currentVisibleIdx = (currentVisibleIdx + 1) % visibleItems.length;
-                this.currentIndex = this.items.indexOf(visibleItems[currentVisibleIdx]);
-                this.updateSelection();
+                const nextVisible = visibleItems[currentVisibleIdx];
+                if (nextVisible) {
+                    this.currentIndex = this.items.indexOf(nextVisible);
+                    this.updateSelection();
+                }
                 break;
+            }
             case 'ArrowLeft':
             case 'ArrowRight':
                 this.handleValueChange(e.code === 'ArrowRight');
@@ -194,48 +165,16 @@ export class ConfigManager implements ConfigManagerLike {
     public handleValueChange(isRight: boolean): void {
         const item = this.items[this.currentIndex];
         if (!item) return;
-        const setting = item.dataset.setting;
+        const setting = item.dataset['setting'];
 
         if (setting === 'difficulty') {
-            const opts = this.OPTIONS.difficulty;
-            const idx = opts.indexOf(this.difficulty);
-            this.difficulty = opts[isRight ? (idx + 1) % opts.length : (idx - 1 + opts.length) % opts.length];
+            this.difficulty = cycleOption(this.OPTIONS.difficulty, this.difficulty, isRight);
         } else if (setting === 'lives') {
-            const opts = this.OPTIONS.lives;
-            const idx = opts.indexOf(this.lives);
-            this.lives = opts[isRight ? (idx + 1) % opts.length : (idx - 1 + opts.length) % opts.length];
+            this.lives = cycleOption(this.OPTIONS.lives, this.lives, isRight);
         } else if (setting === 'extend') {
-            const opts = this.OPTIONS.extend;
-            const idx = opts.indexOf(this.extend);
-            this.extend = opts[isRight ? (idx + 1) % opts.length : (idx - 1 + opts.length) % opts.length];
-        } else if (setting === 'se_vol' && this.sc.audio) {
-            let vol = this.sc.audio.seVolume ?? 0.8;
-            vol = isRight ? vol + 0.1 : vol - 0.1;
-
-            if (vol > 1.05) vol = 0.0;
-            if (vol < -0.05) vol = 1.0;
-            vol = Math.max(0, Math.min(1, Math.round(vol * 10) / 10));
-
-            this.sc.audio.seVolume = vol;
-            this.sc.audio.setSEVolume?.(vol);
-        } else if (setting === 'bgm_vol' && this.sc.audio) {
-            let vol = this.sc.audio.bgmVolume ?? 0.7;
-            vol = isRight ? vol + 0.1 : vol - 0.1;
-
-            if (vol > 1.05) vol = 0.0;
-            if (vol < -0.05) vol = 1.0;
-            vol = Math.max(0, Math.min(1, Math.round(vol * 10) / 10));
-
-            this.sc.audio.bgmVolume = vol;
-            this.sc.audio.setBGMVolume?.(vol);
-        } else if (setting === 'sound') {
-            this.soundTest.changeSEIndex(isRight);
-        } else if (setting === 'bgm') {
-            this.soundTest.changeBGMIndex(isRight);
-        } else if (setting === 'audio_room') {
-            this.soundTest.changeRoomPresetIndex(isRight);
-        } else if (setting === 'eq_low' || setting === 'eq_mid' || setting === 'eq_high') {
-            this.soundTest.changeEQGain(setting, isRight);
+            this.extend = cycleOption(this.OPTIONS.extend, this.extend, isRight);
+        } else if (this.soundTest.handlesSetting(setting)) {
+            this.soundTest.handleValueChange(setting, isRight);
         }
 
         this.refreshDisplay(item);
@@ -245,10 +184,10 @@ export class ConfigManager implements ConfigManagerLike {
     public handleAction(): void {
         const item = this.items[this.currentIndex];
         if (!item) return;
-        const setting = item.dataset.setting;
+        const setting = item.dataset['setting'];
 
         if (setting === 'sound') this.soundTest.playSE();
-        if (setting === 'bgm') this.toggleBGMAndTransform();
+        if (setting === 'bgm') this.soundTest.toggleBGMWithUI(this.screenEl);
 
         if (setting === 'reset_score') {
             if (!this.resetConfirmed) {
@@ -279,10 +218,9 @@ export class ConfigManager implements ConfigManagerLike {
 
     /** 描画（アイテム） */
     public refreshDisplay(item: HTMLElement): void {
-        const setting = item.dataset.setting;
+        const setting = item.dataset['setting'];
         const valEl = item.querySelector<HTMLElement>('.value');
         if (!valEl) return;
-        const audio = this.sc.audio;
 
         const wrapArrows = (text: string | number): string => {
             const btnStyle = [
@@ -311,44 +249,15 @@ export class ConfigManager implements ConfigManagerLike {
                 if (this.extend.length === 1) {
                     const first = (this.extend[0] / 10000).toFixed(0) + '万';
                     displayVal = `${first} (1回)`;
-                } else if (this.extend.length >= 2) {
+                } else {
                     const first = (this.extend[0] / 10000).toFixed(0) + '万';
                     const second = (this.extend[1] / 10000).toFixed(0) + '万';
                     displayVal = `${first} / ${second}`;
                 }
             }
             valEl.innerHTML = wrapArrows(displayVal);
-        } else if (setting === 'se_vol') {
-            const vol = audio ? Math.round((audio.seVolume ?? 0.8) * 100) : 80;
-            const txt = vol === 0 ? 'MUTED' : vol === 100 ? 'MAX' : `${vol}%`;
-            valEl.innerHTML = wrapArrows(txt);
-        } else if (setting === 'bgm_vol') {
-            const vol = audio ? Math.round((audio.bgmVolume ?? 0.7) * 100) : 70;
-            const txt = vol === 0 ? 'MUTED' : vol === 100 ? 'MAX' : `${vol}%`;
-            valEl.innerHTML = wrapArrows(txt);
-        } else if (setting === 'sound') {
-            valEl.innerHTML = wrapArrows(audio ? audio.getSEName(this.soundTest.soundTestIndex) : '---');
-        } else if (setting === 'bgm') {
-            const titleEl = document.querySelector<HTMLElement>('.bgm-title');
-            if (!audio || (audio.bgmCount ?? 0) === 0) {
-                valEl.innerHTML = wrapArrows('LOADING...');
-                if (titleEl) titleEl.innerText = 'Please wait...';
-            } else {
-                const bgmID = `STAGE-${this.soundTest.bgmTestIndex + 1}`;
-                valEl.innerHTML = wrapArrows(bgmID);
-                if (titleEl) titleEl.innerText = audio.getBGMName(this.soundTest.bgmTestIndex);
-            }
-        } else if (setting === 'audio_room') {
-            if (!audio || !audio.getRoomPresetName) {
-                valEl.innerHTML = wrapArrows('NOT READY');
-            } else {
-                valEl.innerHTML = wrapArrows(audio.getRoomPresetName(this.soundTest.roomPresetIndex));
-            }
-        } else if (setting === 'eq_low' || setting === 'eq_mid' || setting === 'eq_high') {
-            const targetBand = setting.replace('eq_', '') as keyof EQSettings;
-            const val = audio?.eqSettings ? audio.eqSettings[targetBand] : 0;
-            const sign = val > 0 ? '+' : '';
-            valEl.innerHTML = wrapArrows(`${sign}${val} dB`);
+        } else if (this.soundTest.handlesSetting(setting)) {
+            valEl.innerHTML = wrapArrows(this.soundTest.getDisplayValue(setting));
         }
     }
 
@@ -370,7 +279,7 @@ export class ConfigManager implements ConfigManagerLike {
                     this.currentIndex = index;
                     this.updateSelection();
                 }
-                const setting = item.dataset.setting;
+                const setting = item.dataset['setting'];
                 const target = e.target as HTMLElement | null;
                 const isLeftArrow = target?.classList.contains('left-arrow') ?? false;
                 const isRightArrow = target?.classList.contains('right-arrow') ?? false;
@@ -379,26 +288,19 @@ export class ConfigManager implements ConfigManagerLike {
                     this.handleValueChange(isRightArrow);
                     this.sc.audio?.playHitSound();
                     if (setting === 'sound') this.soundTest.playSE();
+                } else if (setting === 'bgm') {
+                    this.soundTest.toggleBGMWithUI(this.screenEl);
+                    this.refreshDisplay(item);
+                } else if (
+                    setting === 'difficulty' ||
+                    setting === 'lives' ||
+                    setting === 'extend' ||
+                    (this.soundTest.handlesSetting(setting) && setting !== 'sound')
+                ) {
+                    this.handleValueChange(true);
+                    this.sc.audio?.playHitSound();
                 } else {
-                    if (setting === 'bgm') {
-                        this.toggleBGMAndTransform();
-                        this.refreshDisplay(item);
-                    } else if (setting === 'eq_low' || setting === 'eq_mid' || setting === 'eq_high') {
-                        this.handleValueChange(true);
-                        this.sc.audio?.playHitSound();
-                    } else if (
-                        setting === 'difficulty' ||
-                        setting === 'lives' ||
-                        setting === 'extend' ||
-                        setting === 'audio_room' ||
-                        setting === 'se_vol' ||
-                        setting === 'bgm_vol'
-                    ) {
-                        this.handleValueChange(true);
-                        this.sc.audio?.playHitSound();
-                    } else {
-                        this.handleAction();
-                    }
+                    this.handleAction();
                 }
             };
 
@@ -413,37 +315,11 @@ export class ConfigManager implements ConfigManagerLike {
         });
     }
 
-    /** BGMテスト再生制御 */
-    public toggleBGMAndTransform(): void {
-        this.soundTest.toggleBGM(() => this.showEqualizerContainer());
-
-        if (this.soundTest.isBGMPlaying) {
-            this.screenEl?.classList.add('bgm-testing-mode');
-        } else {
-            this.screenEl?.classList.remove('bgm-testing-mode');
-            const eqContainer = document.getElementById('eq-container');
-            if (eqContainer) {
-                eqContainer.style.opacity = '0';
-                eqContainer.style.display = 'none';
-            }
-        }
-    }
-
-    public showEqualizerContainer(): void {
-        const eqContainer = document.getElementById('eq-container');
-        if (eqContainer) {
-            eqContainer.style.display = 'block';
-            setTimeout(() => {
-                eqContainer.style.opacity = '1';
-            }, 10);
-        }
-    }
-
     public cancelResetConfirm(): void {
         this.resetConfirmed = false;
         this.items.forEach((item) => {
             item.classList.remove('danger');
-            if (item.dataset.setting === 'reset_score') {
+            if (item.dataset['setting'] === 'reset_score') {
                 const valEl = item.querySelector<HTMLElement>('.value');
                 if (valEl) valEl.innerText = 'EXECUTE';
             }
@@ -501,38 +377,26 @@ export class ConfigManager implements ConfigManagerLike {
         if (!saved) return;
         try {
             const data = JSON.parse(saved) as Partial<{
-                difficulty: string;
-                lives: number;
+                difficulty: DifficultyLevel;
+                lives: LivesOption;
                 extend: ExtendOption;
             }>;
 
-            this.difficulty =
-                typeof data.difficulty === 'string' && this.OPTIONS.difficulty.includes(data.difficulty)
-                    ? data.difficulty
-                    : this.OPTIONS.difficulty[1];
+            const matchedDifficulty = this.OPTIONS.difficulty.find((d) => d === data.difficulty);
+            this.difficulty = matchedDifficulty ?? this.OPTIONS.difficulty[1];
 
-            this.lives =
-                typeof data.lives === 'number' && this.OPTIONS.lives.includes(data.lives)
-                    ? data.lives
-                    : this.OPTIONS.lives[2];
+            const matchedLives = this.OPTIONS.lives.find((l) => l === data.lives);
+            this.lives = matchedLives ?? this.OPTIONS.lives[2];
 
             // 配列比較を含むためJSON文字列一致でオプション定義のインスタンスを復元
             const matchedExtend = this.OPTIONS.extend.find(
                 (opt) => JSON.stringify(opt) === JSON.stringify(data.extend)
             );
-            this.extend = matchedExtend !== undefined ? matchedExtend : this.OPTIONS.extend[1];
+            this.extend = matchedExtend ?? this.OPTIONS.extend[1];
 
             this.refreshAllDisplay();
         } catch (e) {
             console.error('Config corruption detected. Resetting to defaults.', e);
         }
-    }
-
-    public startLoop(): void {
-        if (!this.isMode || !this.eqCtx) return;
-        const currentItem = this.items[this.currentIndex];
-        const currentSetting = currentItem ? currentItem.dataset.setting : '';
-        this.soundTest.drawEqualizer(this.eqCtx, 0, 0, currentSetting);
-        this.loopId = requestAnimationFrame(() => this.startLoop());
     }
 }

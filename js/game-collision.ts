@@ -7,79 +7,28 @@
  * Licensed under the MIT License (see LICENSE file)
  * Note: Included assets are the property of their respective owners.
  */
-
-import { Entity, type GameContext } from './entities/base.js';
-import { Player, Bullet } from './entities/player.js';
+import { Entity } from './entities/base.js';
+import { Bullet } from './entities/player.js';
 import { Enemy, EnemyBullet } from './entities/enemy.js';
 import { ScoreText, Particle } from './entities/effects.js';
+import type {
+    CollidableRect,
+    EnemyLike,
+    ExplosionTargetLike,
+    GameCollisionContext,
+    Hitbox,
+    HitResult,
+    PlayerBulletLike
+} from './types/entities.js';
 
-export interface Hitbox {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    multiplier?: number;
-    part?: string;
-}
-
-export interface HitResult {
-    hit: boolean;
-    multiplier: number;
-    part?: string;
-}
-
-export interface CollidableRect {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    hitWidth?: number;
-    hitHeight?: number;
-}
-
-export interface PlayerBulletLike extends Bullet {
-    damage?: number;
-    hitWidth?: number;
-    hitHeight?: number;
-}
-
-export interface EnemyLike extends Entity {
-    isInvincible?: boolean;
-    isBoss?: boolean;
-    maxHp?: number;
-    timeLimit?: number;
-    hitWidth?: number;
-    hitHeight?: number;
-    getHitboxes?: () => Hitbox[];
-    takeDamage(game: GameCollisionContext, damage: number): boolean;
-    onDie?: (game: GameCollisionContext, silent?: boolean) => void;
-}
-
-/** GameCollisionManager が参照する Game のインターフェース */
-export interface GameCollisionContext extends GameContext {
-    player: Player;
-    uiHeaderHeight: number;
-    score: number;
-    frame: number;
-    bossStartTime: number;
-    stats: {
-        shotsFired: number;
-        shotsHit: number;
-        enemiesSpawned: number;
-        enemiesKilled: number;
-    };
-    scenario: {
-        skipToAfterLoop(): void;
-    };
-    sc: GameContext['sc'] & {
-        audio: GameContext['sc']['audio'] & {
-            playCriticalHit?: () => void;
-            playHitSound(): void;
-            playExplosion(): void;
-        };
-    };
-    onPlayerMiss(): void;
-}
+export type {
+    CollidableRect,
+    EnemyLike,
+    GameCollisionContext,
+    Hitbox,
+    HitResult,
+    PlayerBulletLike
+};
 
 export class GameCollisionManager {
     public game: GameCollisionContext;
@@ -245,28 +194,28 @@ export class GameCollisionManager {
      * マルチヒットボックス (getHitboxes) がある場合は各ボックスを判定
      */
     private _checkHitResult(bullet: CollidableRect, enemy: EnemyLike): HitResult {
-        // 💡 対象（ボス等）が getHitboxes メソッドを持っている場合
         if (typeof enemy.getHitboxes === 'function') {
             const hitboxes = enemy.getHitboxes();
-            const bw = bullet.hitWidth ?? bullet.width;
-            const bh = bullet.hitHeight ?? bullet.height;
-            const bx = bullet.x + (bullet.width - bw) / 2;
-            const by = bullet.y + (bullet.height - bh) / 2;
+            if (hitboxes && hitboxes.length > 0) {
+                const bw = bullet.hitWidth ?? bullet.width;
+                const bh = bullet.hitHeight ?? bullet.height;
+                const bx = bullet.x + (bullet.width - bw) / 2;
+                const by = bullet.y + (bullet.height - bh) / 2;
 
-            for (const box of hitboxes) {
-                if (
-                    bx < box.x + box.width &&
-                    bx + bw > box.x &&
-                    by < box.y + box.height &&
-                    by + bh > box.y
-                ) {
-                    return { hit: true, multiplier: box.multiplier || 1.0, part: box.part };
+                for (const box of hitboxes) {
+                    if (
+                        bx < box.x + box.width &&
+                        bx + bw > box.x &&
+                        by < box.y + box.height &&
+                        by + bh > box.y
+                    ) {
+                        return { hit: true, multiplier: box.multiplier || 1.0, part: box.part };
+                    }
                 }
+                return { hit: false, multiplier: 1.0 };
             }
-            return { hit: false, multiplier: 1.0 };
         }
 
-        // 💡 通常判定（従来通りの AABB 判定）
         return { hit: this._isHit(bullet, enemy), multiplier: 1.0 };
     }
 
@@ -312,7 +261,7 @@ export class GameCollisionManager {
         }
     }
 
-    public createExplosion(x: number, y: number, enemy: EnemyLike, soundoff: boolean = false): void {
+    public createExplosion(x: number, y: number, enemy: ExplosionTargetLike, soundoff: boolean = false): void {
         const hp = enemy.maxHp || 1;
 
         // パーティクル数に上限（キャップ）を設ける（最大60個程度に抑える）

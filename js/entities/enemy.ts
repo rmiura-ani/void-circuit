@@ -8,69 +8,27 @@
  * Note: Included assets are the property of their respective owners.
  */
 
-import { Entity, type BoundsContext, type GameContext } from './base.js';
-import type { Hitbox, EnemyLike } from '../game-collision.js';
+import { Entity } from './base.js';
+import type {
+    BossHitboxPart,
+    BoundsContext,
+    BulletType,
+    EnemyConstructor,
+    EnemyGameContext,
+    EnemyLike,
+    EnemySpawnData,
+    GameContext,
+    HitboxPartName
+} from '../types/entities.js';
 
-export type BulletType =
-    | 'none'
-    | 'straight'
-    | 'twin'
-    | 'triple'
-    | 'parallel-3'
-    | 'ring-6'
-    | 'eight-way'
-    | 'ring-8'
-    | 'ring-12'
-    | 'cross'
-    | 'wave'
-    | 'aim'
-    | 'ring'
-    | 'cluster'
-    | (string & {});
-
-export interface EnemySpawnData {
-    frame?: number;
-    type?: string;
-    from?: string;
-    dir?: string;
-    x?: number;
-    y?: number;
-    hp?: number;
-    bulletType?: BulletType;
-    timeLimit?: number;
-    timeMultiplier?: number;
-    [key: string]: unknown;
-}
-
-/** Enemy / BossEnemy が参照する Game のインターフェース */
-export interface EnemyGameContext extends GameContext {
-    bulletSpeedMultiplier?: number;
-    assets?: GameContext['sc']['assets'];
-    player?: {
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-    } | null;
-    collisions?: {
-        createExplosion(x: number, y: number, enemy: EnemyLike, soundoff?: boolean): void;
-    };
-}
-
-/** レジストリに登録される敵クラスのコンストラクタ型 */
-export interface EnemyConstructor {
-    create(game: EnemyGameContext, bType?: BulletType, hp?: number, data?: EnemySpawnData): Enemy;
-}
-
-export interface BossHitboxPart {
-    part: string;
-    multiplier: number;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-}
-
+export type {
+    BossHitboxPart,
+    BulletType,
+    EnemyConstructor,
+    EnemyGameContext,
+    EnemySpawnData,
+    HitboxPartName
+};
 
 // ==========================================
 // 1. 全敵クラス動的自動登録レジストリ (ENEMY_REGISTRY)
@@ -457,31 +415,32 @@ export class Enemy extends Entity implements EnemyLike {
 
             if (typeof this.getHitboxes === 'function') {
                 const hitboxes = this.getHitboxes();
+                if (hitboxes && hitboxes.length > 0) {
+                    for (const box of hitboxes) {
+                        const isWeakSpot = Boolean(box.multiplier && box.multiplier > 1.0);
+                        ctx.strokeStyle = isWeakSpot ? '#FF0055' : 'lime';
+                        ctx.fillStyle = isWeakSpot ? 'rgba(255, 0, 85, 0.2)' : 'rgba(0, 255, 0, 0.1)';
 
-                for (const box of hitboxes) {
-                    const isWeakSpot = Boolean(box.multiplier && box.multiplier > 1.0);
-                    ctx.strokeStyle = isWeakSpot ? '#FF0055' : 'lime';
-                    ctx.fillStyle = isWeakSpot ? 'rgba(255, 0, 85, 0.2)' : 'rgba(0, 255, 0, 0.1)';
+                        ctx.fillRect(box.x, box.y, box.width, box.height);
+                        ctx.strokeRect(box.x, box.y, box.width, box.height);
 
-                    ctx.fillRect(box.x, box.y, box.width, box.height);
-                    ctx.strokeRect(box.x, box.y, box.width, box.height);
-
-                    if (box.part) {
-                        ctx.fillStyle = ctx.strokeStyle;
-                        ctx.font = 'bold 9px sans-serif';
-                        ctx.fillText(`${box.part} (x${box.multiplier || 1})`, box.x + 2, box.y + 10);
+                        if (box.part) {
+                            ctx.fillStyle = ctx.strokeStyle;
+                            ctx.font = 'bold 9px sans-serif';
+                            ctx.fillText(`${box.part} (x${box.multiplier || 1})`, box.x + 2, box.y + 10);
+                        }
                     }
+                } else {
+                    ctx.strokeStyle = 'lime';
+                    const hw = this.hitWidth || this.width;
+                    const hh = this.hitHeight || this.height;
+                    ctx.strokeRect(
+                        this.x + (this.width - hw) / 2,
+                        this.y + (this.height - hh) / 2,
+                        hw,
+                        hh
+                    );
                 }
-            } else {
-                ctx.strokeStyle = 'lime';
-                const hw = this.hitWidth || this.width;
-                const hh = this.hitHeight || this.height;
-                ctx.strokeRect(
-                    this.x + (this.width - hw) / 2,
-                    this.y + (this.height - hh) / 2,
-                    hw,
-                    hh
-                );
             }
         }
         ctx.restore();
@@ -491,8 +450,8 @@ export class Enemy extends Entity implements EnemyLike {
         game.collisions?.createExplosion(this.x + this.width / 2, this.y + this.height / 2, this, soundoff);
     }
 
-    public getHitboxes(): Array<{ part: string; multiplier: number; x: number; y: number; width: number; height: number }> | null {
-        return null;
+    public getHitboxes(): BossHitboxPart[]{
+        return [];
     }
 
     public static create(

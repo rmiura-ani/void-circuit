@@ -17,8 +17,6 @@ import {
     type EnemySpawnData
 } from '../enemy.js';
 
-export type Stage4GameContext = EnemyGameContext;
-
 export interface WormHistoryPoint {
     x: number;
     y: number;
@@ -44,11 +42,11 @@ export class DustScoutEnemy extends Enemy {
 
     public override get imageName(): string { return "enemy_dust_scout.webp"; }
 
-    constructor(game: Stage4GameContext, bulletType: BulletType = 'aim', hp: number = 1) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'aim', hp: number = 1) {
         super(game, bulletType, hp);
     }
 
-    public override update(game: Stage4GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
 
         this.y += this.speedY;
@@ -64,7 +62,7 @@ export class DustScoutEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -78,20 +76,20 @@ export class DustScoutEnemy extends Enemy {
  */
 export class RelicPrismEnemy extends Enemy {
     public stopY: number = 120;
-    public timer: number = 0;
-    public rotationAngle: number = 0;
+    public override timer: number = 0;
+    public override rotationAngle: number = 0;
     public state: 'MOVE_IN' | 'ROTATE_FIRE' | 'RETREAT' = 'MOVE_IN';
-    public baseShootInterval: number = 50;
+    public override baseShootInterval: number = 50;
 
     public override get imageName(): string { return "enemy_relic_prism.webp"; }
 
-    constructor(game: Stage4GameContext, bulletType: BulletType = 'cross', hp: number = 3) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'cross', hp: number = 3) {
         super(game, bulletType, hp);
         this.width = 80;
         this.height = 80;
     }
 
-    public override update(game: Stage4GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
 
         switch (this.state) {
@@ -122,13 +120,13 @@ export class RelicPrismEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         data: EnemySpawnData = {}
     ): RelicPrismEnemy {
         const enemy = new RelicPrismEnemy(game, bType, hp);
-        if (typeof data.stopY === 'number') enemy.stopY = data.stopY;
+        if (typeof data['stopY'] === 'number') enemy.stopY = data['stopY'];
         return enemy;
     }
 }
@@ -138,17 +136,17 @@ export class RelicPrismEnemy extends Enemy {
  */
 export class MirageCrawlerEnemy extends Enemy {
     public speedY: number = 1.0;
-    public timer: number = 0;
-    public baseShootInterval: number = 80;
+    public override timer: number = 0;
+    public override baseShootInterval: number = 80;
 
     public override get imageName(): string { return "enemy_mirage_crawler.webp"; }
 
-    constructor(game: Stage4GameContext, bulletType: BulletType = 'aim', hp: number = 2) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'aim', hp: number = 2) {
         super(game, bulletType, hp);
         this.timer = game.random.range(0, 100);
     }
 
-    public override update(game: Stage4GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
         this.timer += 0.1;
 
@@ -159,7 +157,7 @@ export class MirageCrawlerEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -177,13 +175,13 @@ export class SandPillarEnemy extends Enemy {
 
     public override get imageName(): string { return "enemy_sand_pillar.webp"; }
 
-    constructor(game: Stage4GameContext, bulletType: BulletType = 'none', hp: number = 5) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'none', hp: number = 5) {
         super(game, bulletType, hp);
         this.width = 64;
         this.height = (467 / 394) * 64;
     }
 
-    public override update(_game: Stage4GameContext): void {
+    public override update(_game: EnemyGameContext): void {
         if (!this.active) return;
 
         this.y += this.speedY;
@@ -193,7 +191,7 @@ export class SandPillarEnemy extends Enemy {
         }
     }
 
-    public override takeDamage(game: Stage4GameContext, amount: number): boolean {
+    public override takeDamage(game: EnemyGameContext, amount: number): boolean {
         const reducedAmount = Math.max(1, Math.floor(amount * 0.5));
         this.hitFlashTimer = 5;
         return super.takeDamage(game, reducedAmount);
@@ -209,7 +207,7 @@ export class SandPillarEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -223,17 +221,17 @@ export class SandPillarEnemy extends Enemy {
  */
 export class GigaOrbEnemy extends Enemy {
     public state: 'CHARGE' | 'FIRE' | 'RETREAT' = 'CHARGE';
-    public timer: number = 0;
+    public override timer: number = 0;
 
     public override get imageName(): string { return "enemy_giga_orb.webp"; }
 
-    constructor(game: Stage4GameContext, bulletType: BulletType = 'twin', hp: number = 10) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'twin', hp: number = 10) {
         super(game, bulletType, hp);
         this.width = (510 / 440) * 48;
         this.height = 48;
     }
 
-    public override update(game: Stage4GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
 
         switch (this.state) {
@@ -277,7 +275,7 @@ export class GigaOrbEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         _data: EnemySpawnData = {}
@@ -297,24 +295,24 @@ export class RockEnemy extends Enemy {
 
     public override get imageName(): string { return "enemy_rock.webp"; }
 
-    constructor(game: Stage4GameContext, bulletType: BulletType = 'none', hp: number = 1) {
+    constructor(game: EnemyGameContext, bulletType: BulletType = 'none', hp: number = 1) {
         super(game, bulletType, hp);
     }
 
-    public override update(_game: Stage4GameContext): void {
+    public override update(_game: EnemyGameContext): void {
         if (!this.active) return;
         this.x += this.speedX;
         this.y += this.speedY;
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         data: EnemySpawnData = {}
     ): RockEnemy {
         const enemy = new RockEnemy(game, bType, hp);
-        if (typeof data.speedY === 'number') enemy.speedY = data.speedY;
+        if (typeof data['speedY'] === 'number') enemy.speedY = data['speedY'];
         return enemy;
     }
 }
@@ -332,7 +330,7 @@ export class WormSegment extends Enemy {
     public angle: number = 0;
     public isSubmerged: boolean = false;
 
-    constructor(game: Stage4GameContext, head: WormEnemy, index: number, isTail: boolean = false) {
+    constructor(game: EnemyGameContext, head: WormEnemy, index: number, isTail: boolean = false) {
         const imageKey = isTail ? "stage-4/enemy_worm_tail.webp" : "stage-4/enemy_worm_body.webp";
         super(game, 'none', 1);
 
@@ -340,8 +338,6 @@ export class WormSegment extends Enemy {
         this.index = index;
         this.isTail = isTail;
         this.customImageKey = imageKey;
-
-        this.image = game.assets?.get(imageKey);
 
         this.width = head.width || 24;
         this.height = head.height || 24;
@@ -351,7 +347,7 @@ export class WormSegment extends Enemy {
         return this.customImageKey || (this.isTail ? "stage-4/enemy_worm_tail.webp" : "stage-4/enemy_worm_body.webp");
     }
 
-    public override update(_game: Stage4GameContext): void {
+    public override update(_game: EnemyGameContext): void {
         if (!this.active) return;
 
         if (this.head?.active) {
@@ -360,10 +356,12 @@ export class WormSegment extends Enemy {
 
             if (history && history.length > targetIndex) {
                 const pos = history[targetIndex];
-                this.x = pos.x;
-                this.y = pos.y;
-                this.angle = pos.angle;
-                this.isSubmerged = pos.isSubmerged;
+                if (pos) {
+                    this.x = pos.x;
+                    this.y = pos.y;
+                    this.angle = pos.angle;
+                    this.isSubmerged = pos.isSubmerged;
+                }
             } else {
                 this.x = this.head.x;
                 this.y = this.head.y - this.index * WormSegment.SEGMENT_SPACING;
@@ -374,7 +372,7 @@ export class WormSegment extends Enemy {
         }
     }
 
-    public override takeDamage(game: Stage4GameContext, amount: number): boolean {
+    public override takeDamage(game: EnemyGameContext, amount: number): boolean {
         if (this.isSubmerged) return false;
         const isDead = super.takeDamage(game, amount);
         if (isDead && this.head) {
@@ -412,7 +410,7 @@ export class WormEnemy extends Enemy {
 
     public speedY: number = 1.8;
     public moveDirectionY: number = 1;
-    public timer: number = 0;
+    public override timer: number = 0;
     public angle: number = 0;
     public isSubmerged: boolean = false;
     public history: WormHistoryPoint[] = [];
@@ -423,7 +421,7 @@ export class WormEnemy extends Enemy {
     public override get imageName(): string { return "stage-4/enemy_worm_head.webp"; }
 
     constructor(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bulletType: BulletType = 'aim',
         hp: number = 5,
         length: number = WormEnemy.DEFAULT_LENGTH
@@ -453,7 +451,7 @@ export class WormEnemy extends Enemy {
         this.baseX = x;
     }
 
-    public override update(game: Stage4GameContext): void {
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
         this.timer += 0.04;
 
@@ -499,7 +497,7 @@ export class WormEnemy extends Enemy {
         }
     }
 
-    public override takeDamage(game: Stage4GameContext, amount: number): boolean {
+    public override takeDamage(game: EnemyGameContext, amount: number): boolean {
         if (this.isSubmerged) return false;
         return super.takeDamage(game, amount);
     }
@@ -533,12 +531,12 @@ export class WormEnemy extends Enemy {
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         bType?: BulletType,
         hp?: number,
         data: EnemySpawnData = {}
     ): WormEnemy {
-        const len = typeof data.length === 'number' ? data.length : WormEnemy.DEFAULT_LENGTH;
+        const len = typeof data['length'] === 'number' ? data['length'] : WormEnemy.DEFAULT_LENGTH;
         return new WormEnemy(game, bType, hp || 5, len);
     }
 }
@@ -552,14 +550,14 @@ export class WormEnemy extends Enemy {
  */
 export class BossEnemy_04 extends BossEnemy {
     public state: 'APPEAR' | 'PATROL_PATTERN' = 'APPEAR';
-    public timer: number = 0;
+    public override timer: number = 0;
     public targetPointIndex: number = 0;
-    public points?: PatrolPoint[];
+    public points: [PatrolPoint, PatrolPoint, PatrolPoint];
 
     public override get imageName(): string { return "enemy_boss_04.webp"; }
 
     constructor(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         hp: number = 800,
         timeLimit?: number,
         timeMultiplier?: number
@@ -571,18 +569,23 @@ export class BossEnemy_04 extends BossEnemy {
         this.height = 128;
         this.hitWidth = 100;
         this.hitHeight = 100;
+        this.points = this._createPatrolPoints();
     }
 
-    public override setStartPosition(x: number, y: number): void {
-        super.setStartPosition(x, y);
-        this.points = [
+    private _createPatrolPoints(): [PatrolPoint, PatrolPoint, PatrolPoint] {
+        return [
             { x: this.startX - 80, y: 50 },
             { x: this.startX + 80, y: 120 },
             { x: this.startX, y: 80 }
         ];
     }
 
-    public override update(game: Stage4GameContext): void {
+    public override setStartPosition(x: number, y: number): void {
+        super.setStartPosition(x, y);
+        this.points = this._createPatrolPoints();
+    }
+
+    public override update(game: EnemyGameContext): void {
         if (!this.active) return;
         this.timer++;
 
@@ -596,15 +599,9 @@ export class BossEnemy_04 extends BossEnemy {
                 break;
 
             case 'PATROL_PATTERN': {
-                if (!this.points) {
-                    this.points = [
-                        { x: this.startX - 80, y: 50 },
-                        { x: this.startX + 80, y: 120 },
-                        { x: this.startX, y: 80 }
-                    ];
-                }
-
                 const target = this.points[this.targetPointIndex];
+                if (!target) return;
+
                 const dx = target.x - this.x;
                 const dy = target.y - this.y;
                 const dist = Math.hypot(dx, dy);
@@ -628,7 +625,7 @@ export class BossEnemy_04 extends BossEnemy {
     }
 
     public static override create(
-        game: Stage4GameContext,
+        game: EnemyGameContext,
         _bType?: BulletType,
         hp?: number,
         data: EnemySpawnData = {}
@@ -636,8 +633,8 @@ export class BossEnemy_04 extends BossEnemy {
         return new BossEnemy_04(
             game,
             hp || 800,
-            typeof data.timeLimit === 'number' ? data.timeLimit : undefined,
-            typeof data.timeMultiplier === 'number' ? data.timeMultiplier : undefined
+            typeof data['timeLimit'] === 'number' ? data['timeLimit'] : undefined,
+            typeof data['timeMultiplier'] === 'number' ? data['timeMultiplier'] : undefined
         );
     }
 }
