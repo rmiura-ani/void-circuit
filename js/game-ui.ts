@@ -2,7 +2,7 @@
  * PROJECT: VOID-CIRCUIT
  *
  * UI・演出管理コンポーネント (game-ui.ts)
- * 
+ *
  * Copyright (c) 2026 あに。部長 / Ryo Miura
  * Licensed under the MIT License (see LICENSE file)
  * Note: Included assets are the property of their respective owners.
@@ -10,11 +10,14 @@
 
 import type { AudioManager } from './systems/audio.js';
 import type { AssetManager } from './entities/base.js';
+import type { WeaponMode } from './entities/player.js';
 
 export interface GameUIDOM {
     startScreen: HTMLElement | null;
     livesDisplay: HTMLElement | null;
     weaponContainer: HTMLElement | null;
+    weaponDisplay: HTMLElement | null;
+    weaponHint: HTMLElement | null;
     scoreDisplay: HTMLElement | null;
     hiScoreDisplay: HTMLElement | null;
     gameContainer: HTMLElement | null;
@@ -44,17 +47,16 @@ export interface GameUIContext {
     lives: number;
     frame: number;
     currentStageNum?: number;
-    isEnding: boolean;
-    isCleared: boolean;
     isPaused: boolean;
     isInvincibleCheat?: boolean;
     bossStartTime: number;
     entities?: BossEntityLike[];
     scenario?: ScenarioUIData;
     assets?: AssetManager & Record<string, HTMLImageElement | undefined>;
-    player?: {
+    readonly player?: {
         alive: boolean;
-    } | null;
+        weaponMode?: WeaponMode;
+    };
     stats?: {
         enemiesSpawned: number;
         enemiesKilled: number;
@@ -64,8 +66,22 @@ export interface GameUIContext {
         highScore?: number;
         audio?: AudioManager;
     };
+    session?: {
+        isCleared?: boolean;
+        isEnding?: boolean;
+    };
     endSession?: (reason?: string) => void;
 }
+
+const DEBUG_ELEMENT_IDS = [
+    'debug-frame',
+    'debug-scn-frame',
+    'debug-index',
+    'debug-bonus-time',
+    'debug-load',
+    'debug-spawn',
+    'debug-kill',
+] as const;
 
 export class GameUIManager {
     public game: GameUIContext;
@@ -74,11 +90,14 @@ export class GameUIManager {
     // DOMキャッシュ比較用メモリ
     private _lastScoreText: string = '';
     private _lastHiScoreText: string = '';
+    private _lastWeaponMode: WeaponMode | undefined;
+    private _debugDomCache: Map<string, HTMLElement | null> = new Map();
 
     // 演出・タイマー管理用状態
-    public hasPlayedCounterStopSE: boolean = false;
-    public isExtending: boolean = false;
+    private _isCounterStopped: boolean = false;
+    private _isExtending: boolean = false;
     private _blinkTimer: ReturnType<typeof setTimeout> | null = null;
+    private _endingFadeTimer: ReturnType<typeof setTimeout> | null = null;
 
     public isKvActive: boolean = false;
     private _kvShown: boolean = false;
@@ -89,36 +108,38 @@ export class GameUIManager {
     constructor(game: GameUIContext) {
         this.game = game;
 
-        // --- DOM要素のキャッシュ ---
         this.dom = {
             startScreen: document.getElementById('start-screen'),
             livesDisplay: document.getElementById('lives-display'),
             weaponContainer: document.getElementById('weapon-container'),
+            weaponDisplay: document.getElementById('weapon-display'),
+            weaponHint: document.getElementById('weapon-hint'),
             scoreDisplay: document.getElementById('score-display'),
             hiScoreDisplay: document.getElementById('hi-score-display'),
             gameContainer: document.getElementById('game-container'),
             debugInfo: document.getElementById('debug-info'),
             fullscreenKv: document.getElementById('fullscreen-kv'),
-            warpPlayer: document.getElementById('fullscreen-warp-player') as HTMLImageElement | null
+            warpPlayer: document.getElementById('fullscreen-warp-player') as HTMLImageElement | null,
         };
+
+        for (const id of DEBUG_ELEMENT_IDS) {
+            this._debugDomCache.set(id, document.getElementById(id));
+        }
 
         this.resetGameUIState();
     }
 
-    /** メインループから毎フレーム呼ばれるUI一括更新メソッド */
-    public update(): void {
-        this.updateScoreUI();
-        this.updateLivesUI();
-    }
-
-    /** UI状態リセット系 */
-
     public resetGameUIState(): void {
-        this.hasPlayedCounterStopSE = false;
+        this._isCounterStopped = false;
         this.resetStageUIState();
     }
 
     public resetStageUIState(): void {
+        if (this._endingFadeTimer) {
+            clearTimeout(this._endingFadeTimer);
+            this._endingFadeTimer = null;
+        }
+
         if (this.dom.startScreen) this.dom.startScreen.style.display = 'none';
         if (this.dom.livesDisplay) this.dom.livesDisplay.style.display = 'block';
         if (this.dom.weaponContainer) this.dom.weaponContainer.style.display = 'block';
@@ -131,7 +152,6 @@ export class GameUIManager {
 
         this._endingPhase = 0;
         this._endingTimer = 0;
-        if (this.game) this.game.isEnding = false;
 
         if (this.dom.fullscreenKv) {
             this.dom.fullscreenKv.style.display = 'none';
@@ -144,38 +164,61 @@ export class GameUIManager {
 
         this._lastScoreText = '';
         this._lastHiScoreText = '';
+        this._lastWeaponMode = undefined;
     }
 
-    /**
-     * 武器選択UIを非表示にする
-     */
-    public hideWeaponUI(): void {
-        const weaponContainer = document.getElementById('weapon-container');
-        if (weaponContainer) {
-            weaponContainer.style.display = 'none';
+    public teardownStageUIState(): void {
+        if (this._endingFadeTimer) {
+            clearTimeout(this._endingFadeTimer);
+            this._endingFadeTimer = null;
         }
-    }    
+        if (this.dom.weaponContainer) this.dom.weaponContainer.style.display = 'none';
+        this.isKvActive = false;
+        this._kvShown = false;
+    }
 
-    /** DOM / HTML UI更新系 */
+    public update(): void {
+        this._updateScoreUI();
+        this._updateLivesUI();
+        this._updateWeaponUI(this.game.player?.weaponMode);
+        this._updateDebugInfo();
+    }
 
-    public updateScoreUI(): void {
+    private _updateWeaponUI(weaponMode: WeaponMode | undefined): void {
+        if (!weaponMode || weaponMode === this._lastWeaponMode) return;
+        this._lastWeaponMode = weaponMode;
+
+        const displayEl = this.dom.weaponDisplay;
+        const hintEl = this.dom.weaponHint;
+
+        if (displayEl) {
+            displayEl.innerText = `WEAPON: ${weaponMode}`;
+            displayEl.className = weaponMode === 'WIDE' ? 'mode-wide' : '';
+        }
+        if (hintEl) {
+            hintEl.innerText = '[X]Key OR TAP SIDE-UI TO CHANGE';
+        }
+    }
+
+    private _updateScoreUI(): void {
         const DIGITS = 7;
         const MAX_DISPLAY_SCORE = 9999990;
 
         if (this.dom.scoreDisplay) {
             const displayScore = Math.min(this.game.score || 0, MAX_DISPLAY_SCORE);
-            const isCounterStopped = (this.game.score >= MAX_DISPLAY_SCORE);
             const scoreText = `SCORE: ${displayScore.toString().padStart(DIGITS, '0')}`;
 
             if (this._lastScoreText !== scoreText) {
                 this.dom.scoreDisplay.innerText = scoreText;
-                this.dom.scoreDisplay.classList.toggle('counter-stop', isCounterStopped);
+                this.dom.scoreDisplay.classList.toggle('counter-stop', this._isCounterStopped);
                 this._lastScoreText = scoreText;
-            }
 
-            if (isCounterStopped && !this.hasPlayedCounterStopSE) {
-                this.game.sc?.audio?.playPowerUp?.();
-                this.hasPlayedCounterStopSE = true;
+                if (!this._isCounterStopped) {
+                    if (this.game.score >= MAX_DISPLAY_SCORE) {
+                        this.game.sc?.audio?.playPowerUp?.();
+                        this._isCounterStopped = true;
+                    }
+                }
             }
         }
 
@@ -194,40 +237,41 @@ export class GameUIManager {
 
     public triggerExtendBlink(): void {
         this.game.sc?.audio?.playPowerUp?.();
-        this.isExtending = true;
-        this.updateLivesUI();
+        this._isExtending = true;
+        this._updateLivesUI();
 
         if (this._blinkTimer) clearTimeout(this._blinkTimer);
         this._blinkTimer = setTimeout(() => {
-            this.isExtending = false;
-            this.updateLivesUI();
+            this._isExtending = false;
+            this._updateLivesUI();
             this._blinkTimer = null;
         }, 2000);
     }
 
-    public updateLivesUI(): void {
+    // 残機表示
+    private _updateLivesUI(): void {
         const el = this.dom.livesDisplay;
         if (!el) return;
 
         const count = Math.max(0, (this.game.lives || 0) - 1);
-        const icon = "🚀";
+        const icon = '🚀';
 
         if (count === 0) {
-            if (el.innerHTML !== "") el.innerHTML = "";
+            if (el.innerHTML !== '') el.innerHTML = '';
             return;
         }
 
-        let html = "";
+        let html = '';
 
         if (count <= 3) {
-            if (this.isExtending) {
+            if (this._isExtending) {
                 const baseIcons = icon.repeat(Math.max(0, count - 1));
                 html = `${baseIcons}<span class="extend-blink-single">${icon}</span>`;
             } else {
                 html = icon.repeat(count);
             }
         } else {
-            if (this.isExtending) {
+            if (this._isExtending) {
                 html = `${icon}x<span class="extend-blink-single">${count}</span>`;
             } else {
                 html = `${icon}x${count}`;
@@ -239,15 +283,15 @@ export class GameUIManager {
         }
     }
 
-    public visualEffectWarning(): void {
-        const container = this.dom.gameContainer;
-        if (!container) return;
-        container.style.transition = "filter 0.1s";
-        container.style.filter = "brightness(1.2) sepia(1) saturate(5) hue-rotate(-50deg)";
-        setTimeout(() => { container.style.filter = ""; }, 150);
+    private _getDebugEl(id: string): HTMLElement | null {
+        if (!this._debugDomCache.has(id)) {
+            this._debugDomCache.set(id, document.getElementById(id));
+        }
+        return this._debugDomCache.get(id) ?? null;
     }
 
-    public updateDebugInfo(): void {
+    // デバック表示更新
+    private _updateDebugInfo(): void {
         const debugEl = this.dom.debugInfo;
         if (!debugEl || !this.game.isInvincibleCheat) {
             if (debugEl) debugEl.style.display = 'none';
@@ -256,7 +300,7 @@ export class GameUIManager {
         debugEl.style.display = 'block';
 
         const setElText = (id: string, val: string | number): void => {
-            const el = document.getElementById(id);
+            const el = this._getDebugEl(id);
             if (el) el.innerText = String(val);
         };
 
@@ -264,35 +308,31 @@ export class GameUIManager {
         setElText('debug-scn-frame', this.game.scenario?.currentScenarioFrame || 0);
         setElText('debug-index', `${this.game.scenario?.currentIndex || 0} / ${this.game.scenario?.length || 0}`);
 
-        const bonusEl = document.getElementById('debug-bonus-time');
-        const boss = this.game.entities?.find(e => e.isBoss);
+        const bonusEl = this._getDebugEl('debug-bonus-time');
+        const boss = this.game.entities?.find((e) => e.isBoss);
 
         if (boss && this.game.bossStartTime > 0 && bonusEl) {
             const elapsed = this.game.frame - this.game.bossStartTime;
             const remaining = Math.max(0, (boss.timeLimit || 0) - elapsed);
             bonusEl.innerText = `${remaining}F (${(remaining / 60).toFixed(2)}s)`;
-            bonusEl.style.color = remaining < 600 ? "#f00" : "#0ff";
+            bonusEl.style.color = remaining < 600 ? '#f00' : '#0ff';
         } else if (bonusEl) {
-            bonusEl.innerText = "---";
-            bonusEl.style.color = "#888";
+            bonusEl.innerText = '---';
+            bonusEl.style.color = '#888';
         }
         setElText('debug-load', this.game.entities?.length || 0);
         setElText('debug-spawn', this.game.stats?.enemiesSpawned || 0);
         setElText('debug-kill', this.game.stats?.enemiesKilled || 0);
     }
 
-    // ---------------------------------------------------------------
-    // 🎨 キャンバスオーバーレイ描画の親（マスター）メソッド
-    // ---------------------------------------------------------------
-
-    /** オーバーレイ演出の一括描画統括 */
+    // オーバーレイ表示 game.ts の draw() から呼ばれる想定
     public drawOverlayMessages(ctx: CanvasRenderingContext2D): void {
         ctx.save();
         ctx.font = '16px "Press Start 2P", cursive';
         ctx.textAlign = 'center';
 
         // 優先度1: エンディング演出
-        if (this.game.isEnding) {
+        if (this.game.session?.isEnding) {
             this._drawEndingOverlay();
             ctx.restore();
             return;
@@ -309,7 +349,7 @@ export class GameUIManager {
         this._drawStageKVOverlay(ctx);
 
         // 優先度4: ステージクリア演出
-        if (this.game.isCleared) {
+        if (this.game.session?.isCleared) {
             this._drawStageClearOverlay(ctx);
         }
 
@@ -321,72 +361,7 @@ export class GameUIManager {
         ctx.restore();
     }
 
-    // ---------------------------------------------------------------
-    // 🧩 演出ごとの個別描画メソッド
-    // ---------------------------------------------------------------
-
-    /** 🌟 1. エンディング演出 */
-    private _drawEndingOverlay(): void {
-        const domKv = this.dom.fullscreenKv;
-        const container = this.dom.gameContainer;
-        const warpPlayer = this.dom.warpPlayer;
-
-        if (this._endingPhase === 0) {
-            this._endingPhase = 1;
-            this._endingTimer = 0;
-
-            if (container) container.style.display = 'none';
-
-            if (domKv) {
-                const assetBase = this.game.sc?.assetBase || '';
-                const kvPath = `${assetBase}ending/kv.png`;
-                domKv.style.backgroundImage = `url('${kvPath}')`;
-                domKv.style.display = 'flex';
-                setTimeout(() => { domKv.style.opacity = '1'; }, 50);
-            }
-
-            if (warpPlayer) {
-                const assetBase = this.game.sc?.assetBase || '';
-                const playerImgPath = `${assetBase}player.webp`;
-                warpPlayer.src = playerImgPath;
-                warpPlayer.classList.add('trigger-warp');
-            }
-        }
-
-        this._endingTimer++;
-
-        if (this._endingPhase === 1 && this._endingTimer >= 60) this._endingPhase = 2;
-        if (this._endingPhase === 2 && this._endingTimer >= 330) this._endingPhase = 3;
-        if (this._endingPhase === 3 && this._endingTimer >= 360) {
-            this._endingPhase = 4;
-            this._endingTimer = 0;
-        }
-        if (this._endingPhase === 4) {
-            if (this._endingTimer === 60 && domKv) {
-                domKv.style.opacity = '0';
-            }
-
-            if (this._endingTimer >= 180) {
-                this._endingPhase = 5;
-                this.resetGameUIState();
-                if (container) container.style.display = 'block';
-                console.log("[Ending] Full HTML-Ending completed. To Credits.");
-                this.game.endSession?.("ALL STAGES CLEARED!");
-            }
-        }
-    }
-
-    /** 💀 2. ゲームオーバー演出 */
-    private _drawGameOverOverlay(ctx: CanvasRenderingContext2D): void {
-        this.isKvActive = false;
-
-        ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
-        ctx.fillRect(0, this.game.height / 2 - 50, this.game.width, 100);
-        ctx.fillStyle = '#FFF';
-        ctx.fillText('GAME OVER', this.game.width / 2, this.game.height / 2);
-    }
-
-    /** 🌌 3. 道中 KV 演出 */
+    // ステージ開始 KV表示
     private _drawStageKVOverlay(ctx: CanvasRenderingContext2D): void {
         let kvPath: string | null = null;
         let kvDuration = 180;
@@ -452,7 +427,6 @@ export class GameUIManager {
                     const drawX = (this.game.width - drawWidth) / 2;
                     const drawY = (this.game.height * 0.35) - (drawHeight / 2);
 
-                    // 黒背景オーバーレイ
                     ctx.save();
                     ctx.globalCompositeOperation = 'source-over';
                     ctx.globalAlpha = kvAlpha * 0.6;
@@ -460,7 +434,6 @@ export class GameUIManager {
                     ctx.fillRect(0, 0, this.game.width, this.game.height);
                     ctx.restore();
 
-                    // KV本体描画
                     ctx.globalCompositeOperation = 'screen';
                     ctx.globalAlpha = kvAlpha;
                     ctx.drawImage(kvImage, drawX, drawY, drawWidth, drawHeight);
@@ -468,7 +441,6 @@ export class GameUIManager {
                 }
             }
 
-            // ステージ名テキスト描画
             const textCenterY = this.game.height * 0.65;
             ctx.font = '16px "Press Start 2P", cursive';
             ctx.fillStyle = `rgba(0, 255, 255, ${textAlpha.toFixed(2)})`;
@@ -483,7 +455,7 @@ export class GameUIManager {
         }
     }
 
-    /** 🎉 4. ステージクリア演出 */
+    // ステージクリア
     private _drawStageClearOverlay(ctx: CanvasRenderingContext2D): void {
         const stageNameStr = this.game.scenario?.stageName || '';
         ctx.fillStyle = '#0FF';
@@ -493,7 +465,75 @@ export class GameUIManager {
         ctx.fillText(stageNameStr, this.game.width / 2, this.game.height / 2 + 30);
     }
 
-    /** ⏸️ 5. ポーズ演出 */
+    // エンディング
+    private _drawEndingOverlay(): void {
+        const domKv = this.dom.fullscreenKv;
+        const container = this.dom.gameContainer;
+        const warpPlayer = this.dom.warpPlayer;
+
+        if (this._endingPhase === 0) {
+            this._endingPhase = 1;
+            this._endingTimer = 0;
+
+            if (container) container.style.display = 'none';
+
+            if (domKv) {
+                const assetBase = this.game.sc?.assetBase || '';
+                const kvPath = `${assetBase}ending/kv.png`;
+                domKv.style.backgroundImage = `url('${kvPath}')`;
+                domKv.style.display = 'flex';
+                if (this._endingFadeTimer) clearTimeout(this._endingFadeTimer);
+                this._endingFadeTimer = setTimeout(() => {
+                    domKv.style.opacity = '1';
+                    this._endingFadeTimer = null;
+                }, 50);
+            }
+
+            if (warpPlayer) {
+                const assetBase = this.game.sc?.assetBase || '';
+                const playerImgPath = `${assetBase}player.webp`;
+                warpPlayer.src = playerImgPath;
+                warpPlayer.classList.add('trigger-warp');
+            }
+        }
+
+        this._endingTimer++;
+
+        if (this._endingPhase === 1 && this._endingTimer >= 60) this._endingPhase = 2;
+        if (this._endingPhase === 2 && this._endingTimer >= 330) this._endingPhase = 3;
+        if (this._endingPhase === 3 && this._endingTimer >= 360) {
+            this._endingPhase = 4;
+            this._endingTimer = 0;
+        }
+        if (this._endingPhase === 4) {
+            if (this._endingTimer === 60 && domKv) {
+                domKv.style.opacity = '0';
+            }
+
+            if (this._endingTimer >= 180) {
+                this._endingPhase = 5;
+                if (this.game.session) {
+                    this.game.session.isEnding = false;
+                }
+                this.resetGameUIState();
+                if (container) container.style.display = 'block';
+                console.log('[Ending] Full HTML-Ending completed. To Credits.');
+                this.game.endSession?.('ALL STAGES CLEARED!');
+            }
+        }
+    }
+
+    // GAME OVER
+    private _drawGameOverOverlay(ctx: CanvasRenderingContext2D): void {
+        this.isKvActive = false;
+
+        ctx.fillStyle = 'rgba(255, 0, 0, 0.5)';
+        ctx.fillRect(0, this.game.height / 2 - 50, this.game.width, 100);
+        ctx.fillStyle = '#FFF';
+        ctx.fillText('GAME OVER', this.game.width / 2, this.game.height / 2);
+    }
+
+    // PAUSE
     private _drawPauseOverlay(ctx: CanvasRenderingContext2D): void {
         ctx.save();
 

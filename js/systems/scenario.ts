@@ -63,10 +63,9 @@ export interface AssetManagerLike {
 }
 
 export interface GameLike extends EnemyGameContext {
-    isEnding?: boolean;
-    isCleared?: boolean;
     currentStageNum?: number;
     startBossBattle?: () => void;
+    isInvincibleCheat?: boolean;
 }
 
 /**
@@ -358,7 +357,9 @@ export class ScenarioManager {
             if (!data || data.frame > this.currentScenarioFrame) {
                 break;
             }
-            console.log(data);
+            if (game.isInvincibleCheat) {
+                console.log(data);
+            }
 
             if (data.type === 'LOOP_END') {
                 this.currentScenarioFrame = data.returnTo || 0;

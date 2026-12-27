@@ -40,7 +40,6 @@ export interface PlayerInputState {
  */
 export interface GameContext extends BoundsContext {
     isRunning: boolean;
-    weaponMode: 'STRAIGHT' | 'WIDE';
     currentInputState?: PlayerInputState;
     random: Random;
     entities: Entity[];
@@ -56,6 +55,7 @@ export interface GameContext extends BoundsContext {
         assets: AssetManager;
     };
 }
+
 
 // ==========================================
 // 2. 敵・弾・スポーン関連型

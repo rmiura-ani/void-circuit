@@ -104,6 +104,9 @@ canvas {
     display: none;
 }
 
+.is-warning-flash {
+    animation: uiWarningFlash 0.15s ease-out;
+}
 
 /* ==========================================================================
    [SECTION-HUD] : HEADS-UP DISPLAY (プレイ中UI)
@@ -623,6 +626,12 @@ canvas {
 @keyframes blink-fast {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.2; }
+}
+
+/* 警告系 */
+@keyframes uiWarningFlash {
+    0%   { filter: brightness(1.2) sepia(1) saturate(5) hue-rotate(-50deg); }
+    100% { filter: none; }
 }
 
 .new-record {

@@ -91,13 +91,13 @@ export class SystemController {
     // --- プロパティ (ハイスコア管理) ---
 
     public set highScore(val: number) {
-        const scoreBound = Math.min(val, 99999990);
+        const scoreBound = Math.min(val, 9999990);
         localStorage.setItem('void_circuit_highscore', String(scoreBound));
 
         const hiScoreEl = document.getElementById('hi-score-display');
         if (hiScoreEl) {
             hiScoreEl.classList.add('counter-stop');
-            hiScoreEl.innerText = `HI-SCORE: ${scoreBound.toString().padStart(8, '0')}`;
+            hiScoreEl.innerText = `HI-SCORE: ${scoreBound.toString().padStart(7, '0')}`;
         }
     }
 
@@ -212,9 +212,6 @@ export class SystemController {
     public handleProceed(type: ControlInputType, stage: number = 1): void {
         if (this.config.isMode || this.game?.isRunning) return;
         if (this.isShowingCredits) return this.backToTitle();
-
-        // ゲームオーバー直後の連打防止
-        if (this.game?.player && !this.game.player.alive && this.game.gameOverTimer < 30) return;
 
         this.stopIdleTimer();
 

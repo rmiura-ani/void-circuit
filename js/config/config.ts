@@ -10,6 +10,7 @@
 
 import { SoundTestManager } from './soundTest.js';
 import type { ConfigControllerLike, ConfigManagerLike } from '../types/config.js';
+import { flashWarningEffect } from '../systems/uiEffects.js';
 
 export type ExtendOption = readonly [number] | readonly [number, number] | 'NONE';
 
@@ -328,7 +329,7 @@ export class ConfigManager implements ConfigManagerLike {
 
     public executeHighScoreReset(): void {
         this.sc.audio?.playExplosion();
-        this.sc.visualEffectWarning?.();
+        flashWarningEffect(this.screenEl);
         this.sc.resetHighScore();
 
         const valEl = this.items[this.currentIndex]?.querySelector<HTMLElement>('.value');
