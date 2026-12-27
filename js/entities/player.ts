@@ -66,23 +66,23 @@ export class Player extends Entity {
 
     public game: GameContext;
     public input: InputManager;
-    public speed: number;
-    public alive: boolean;
-    private _invincibleTimer: number;
+    public speed: number = Player.DEFAULT_SPEED;
+    public alive: boolean = true;
+    private _invincibleTimer:number = 0;
 
-    private _weaponMode: WeaponMode = 'STRAIGHT';
-    public shotCooldown: number;
-    public weaponSwitchReady: boolean;
+    public weaponMode: WeaponMode = 'STRAIGHT';
+    public shotCooldown: number = 0;    // 連射制限用クールダウンタイマー
+    public weaponSwitchReady: boolean = true;     // Xキーの押しっぱなしによる高速連打防止フラグ
 
-    public windForceX: number;
-    public suctionForceX: number;
-    public suctionForceY: number;
-    public mouseWindOffset: number;
-    public mouseSuctionOffsetX: number;
-    public mouseSuctionOffsetY: number;
+    public windForceX: number = 0;               // 風圧による横方向の力
+    public suctionForceX: number = 0;  
+    public suctionForceY: number = 0;  
+    public mouseWindOffset: number= 0;          // マウス/タッチ操作時の風圧蓄積オフセット
+    public mouseSuctionOffsetX: number = 0; 
+    public mouseSuctionOffsetY: number = 0; 
 
     public image: HTMLImageElement;
-    public isLoaded: boolean;
+    public isLoaded: boolean = false;
 
     constructor(game: GameContext, input: InputManager, x: number, y: number) {
         super(x, y, Player.START_WIDTH, Player.START_HEIGHT);
@@ -92,22 +92,7 @@ export class Player extends Entity {
 
         this.game = game;
         this.input = input;
-        this.speed = Player.DEFAULT_SPEED;
-        this.alive = true;
-        this._invincibleTimer = 0;
 
-        this.weaponMode = 'STRAIGHT';      // 'STRAIGHT' または 'WIDE'
-        this.shotCooldown = 0;             // 連射制限用クールダウンタイマー
-        this.weaponSwitchReady = true;     // Xキーの押しっぱなしによる高速連打防止フラグ
-
-        this.windForceX = 0;               // 風圧による横方向の力
-        this.suctionForceX = 0;
-        this.suctionForceY = 0;
-        this.mouseWindOffset = 0;          // マウス/タッチ操作時の風圧蓄積オフセット
-        this.mouseSuctionOffsetX = 0;
-        this.mouseSuctionOffsetY = 0;
-
-        this.isLoaded = false;
         this.image = new Image();
         this.image.onload = () => {
             this.isLoaded = true;
@@ -122,25 +107,6 @@ export class Player extends Entity {
         this._invincibleTimer = frames;
     }
     public get isInvincible(): boolean { return this._invincibleTimer > 0; }
-
-    // --- 武器制御 ---
-    public set weaponMode(val: WeaponMode) {
-        this._weaponMode = val;
-        this._updateWeaponUI();
-    }
-    public get weaponMode(): WeaponMode { return this._weaponMode; }
-
-    private _updateWeaponUI(): void {
-        const weaponContainer = document.getElementById('weapon-container');
-        const displayEl = document.getElementById('weapon-display');
-        const hintEl = document.getElementById('weapon-hint');
-        if (displayEl) {
-            displayEl.innerText = `WEAPON: ${this.weaponMode}`;
-            displayEl.className = (this.weaponMode === 'WIDE') ? 'mode-wide' : '';
-        }
-        if (hintEl) hintEl.innerText = '[X]Key OR TAP SIDE-UI TO CHANGE';
-        if (weaponContainer) weaponContainer.style.display = 'block';
-    }
 
     /**
      * 画面外判定（プレイヤーは判定しない）
@@ -212,7 +178,7 @@ export class Player extends Entity {
             this.suctionForceY = 0;
         }
 
-        // 5. 武器換装とショット自動生成（通常時・再生時問わず更新）
+        // 5. 武器換装とショット自動生成
         this._handleWeaponSwitch(game, inputState);
         this._handleShooting(game, inputState);
     }
@@ -299,7 +265,6 @@ export class Player extends Entity {
         // Xキー長押し防止 OR 各種単発トリガー
         if ((isKeyboardDown && this.weaponSwitchReady) || isRightClicked || isDoubleTapped || isCanvasOutClicked) {
             this.weaponMode = (this.weaponMode === 'STRAIGHT') ? 'WIDE' : 'STRAIGHT';
-            game.weaponMode = this.weaponMode;
 
             if (game.sc && game.sc.audio) {
                 game.sc.audio.playChangeWp();

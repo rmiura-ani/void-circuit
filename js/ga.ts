@@ -28,7 +28,7 @@ export interface GameStats {
 export interface AnalyticsService {
     logGameLaunch(version?: string): void;
     logLevelStart(missionConfig: MissionConfig): void;
-    logLevelEnd(missionConfig: MissionConfig, stats: GameStats, finalScore: number, isCleared: boolean): void;
+    logLevelEnd(missionConfig: MissionConfig, stats: GameStats, finalScore: number): void;
     logAchievement(achievementId: string): void;
     logPostScore(score: number, levelName: string, character?: string): void;
     logBgmTestPlay(trackName: string): void;
@@ -88,7 +88,7 @@ const Analytics: AnalyticsService & {
     /**
      * ゲーム終了（リザルト）の記録
      */
-    logLevelEnd(missionConfig: MissionConfig, stats: GameStats, finalScore: number, isCleared: boolean): void {
+    logLevelEnd(missionConfig: MissionConfig, stats: GameStats, finalScore: number): void {
         // 命中率計算
         const accuracy = stats.shotsFired > 0
             ? ((stats.shotsHit / stats.shotsFired) * 100).toFixed(3)
@@ -107,7 +107,6 @@ const Analytics: AnalyticsService & {
             difficulty: missionConfig.difficulty,
             cheat_used: missionConfig.cheatUsed,
             input_mode: stats.inputMode,
-            success: isCleared,
             score: finalScore || 0,
             play_time: playTime,
             accuracy: parseFloat(accuracy),

@@ -14,7 +14,6 @@ export type ControlInputType = 'MOUSE' | 'KEYBOARD';
 export interface GameInstanceLike {
     isRunning: boolean;
     score: number;
-    gameOverTimer: number;
     player?: {
         alive: boolean;
     } | null;
